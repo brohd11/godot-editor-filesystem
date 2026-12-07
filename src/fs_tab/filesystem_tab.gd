@@ -195,6 +195,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	FileSystemSingleton.reset_dialogs(self)
 
+## DockManager hook, called while the window is still intact. By _exit_tree the dialogs' parent can be busy.
+func _dock_manager_release(_reason:int) -> void:
+	FileSystemSingleton.reset_dialogs(self)
+
 func get_split_options() -> RightClickHandler.Options:
 	var options = RightClickHandler.Options.new()
 	

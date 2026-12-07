@@ -761,6 +761,19 @@ static func move_dialogs(new_parent, connect_vis_signal:=true):
 		if connect_vis_signal:
 			if not dialog.visibility_changed.is_connected(_on_dialog_visibility_changed):
 				dialog.visibility_changed.connect(_on_dialog_visibility_changed.bind(dialog))
+	_reset_if_unused.call_deferred()
+
+## Actions that open no dialog would leave them parked in the window until it is torn down with them.
+## Dialogs open synchronously from the action, so any still hidden a frame later went unused.
+static func _reset_if_unused():
+	await Engine.get_main_loop().process_frame
+	var dialog_nodes = EditorNodeRef.get_registered(Keys.FS_DIALOGS, false)
+	if not dialog_nodes:
+		return
+	for dialog in dialog_nodes:
+		if is_instance_valid(dialog) and dialog.visible:
+			return
+	reset_dialogs()
 
 static func _on_dialog_visibility_changed(dialog_changed:Window):
 	if dialog_changed.visible == false:
@@ -782,7 +795,8 @@ static func reset_dialogs(parent=null, _mouse=null):
 	if first_dialog.get_parent() == EditorInterface.get_file_system_dock():
 		return
 	if is_instance_valid(parent) and parent is Node:
-		if first_dialog.get_window() != parent.get_window():
+		# The parent's window: a Window's own get_window() is itself, so it never matches.
+		if first_dialog.get_parent().get_window() != parent.get_window():
 			return
 	for dialog:Window in dialog_nodes:
 		dialog.reparent(EditorInterface.get_file_system_dock())
