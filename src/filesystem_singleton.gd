@@ -17,6 +17,7 @@ const FileTypes = preload("res://addons/_lib/editor_filesystem/src/util/file_typ
 const FSTooltip = preload("res://addons/_lib/editor_filesystem/src/util/fs_tooltip.gd")
 const FSRename = preload("res://addons/_lib/editor_filesystem/src/util/fs_rename.gd")
 const FSGenericPopupHandler = preload("res://addons/_lib/editor_filesystem/src/util/fs_generic_popup_handler.gd")
+const ContextMenuPlugin = preload("res://addons/_lib/editor_filesystem/src/util/fs_context_menu_plugin.gd")
 
 #! gdp-strip-cast PE_STRIP_CAST_SCRIPT
 const PE_STRIP_CAST_SCRIPT = preload("res://addons/_lib/editor_filesystem/src/filesystem_singleton.gd")
@@ -69,6 +70,10 @@ var _init_complete:=false
 
 var _scene_preview:SceneThumbnail
 
+# Untyped: plugins may come from any bundled copy of ContextMenuPlugin.
+var _context_menu_plugins:Array = [] # WeakRefs
+var _dir_context_plugins:Array = [] # strong refs to the setting folder's plugins
+
 signal filesystem_changed
 signal filesystem_paths_changed(changed:bool)
 
@@ -91,6 +96,8 @@ func _on_editor_node_ref_ready():
 	EditorInterface.get_resource_previewer().preview_invalidated.connect(func(path):queue_preview(path))
 	
 	_register_dialogs()
+	ContextMenuPlugin.ensure_setting()
+	reload_dir_context_plugins()
 	
 	_scene_preview = SceneThumbnail.new()
 	add_child(_scene_preview)
@@ -654,6 +661,53 @@ func right_click_menu(clicked:Node, selected:String, selected_paths:Array, to_hi
 	if not is_instance_valid(popup_handler):
 		popup_handler = FSGenericPopupHandler.new()
 	popup_handler.right_clicked(clicked, selected, selected_paths, to_hide)
+
+## Non-res right-click plugins, see ContextMenuPlugin.
+func add_context_menu_plugin(plugin:Object) -> void:
+	for ref:WeakRef in _context_menu_plugins:
+		if ref.get_ref() == plugin:
+			return
+	_context_menu_plugins.append(weakref(plugin))
+
+func remove_context_menu_plugin(plugin:Object) -> void:
+	for i in range(_context_menu_plugins.size() - 1, -1, -1):
+		var obj = _context_menu_plugins[i].get_ref()
+		if obj == null or obj == plugin:
+			_context_menu_plugins.remove_at(i)
+
+func get_context_menu_plugins() -> Array:
+	var live = []
+	for i in range(_context_menu_plugins.size() - 1, -1, -1):
+		var obj = _context_menu_plugins[i].get_ref()
+		if obj == null:
+			_context_menu_plugins.remove_at(i)
+		else:
+			live.push_front(obj)
+	return live
+
+## Instances every script in the setting's folder; a missing folder is skipped.
+func reload_dir_context_plugins() -> void:
+	for plugin in _dir_context_plugins:
+		remove_context_menu_plugin(plugin)
+	_dir_context_plugins.clear()
+	
+	var dir = ContextMenuPlugin.get_plugin_dir()
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	for file in DirAccess.get_files_at(dir):
+		if file.get_extension() != "gd":
+			continue
+		var script = load(dir.path_join(file))
+		if not script is Script or not script.can_instantiate():
+			continue
+		var plugin = script.new()
+		if not is_instance_valid(plugin) or not plugin.has_method(ContextMenuPlugin.GET_OPTIONS_METHOD):
+			printerr("Context menu plugin has no %s: %s" % [ContextMenuPlugin.GET_OPTIONS_METHOD, dir.path_join(file)])
+			if is_instance_valid(plugin) and not plugin is RefCounted:
+				plugin.free()
+			continue
+		_dir_context_plugins.append(plugin)
+		add_context_menu_plugin(plugin)
 
 func _register_dialogs():
 	var fs_dock = EditorInterface.get_file_system_dock()

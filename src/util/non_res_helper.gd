@@ -5,6 +5,7 @@ const FileSystemPlaces = FSClasses.FileSystemPlaces
 const FSUtil = FSClasses.FSUtil
 const RightClickHandler = FSUtil.RightClickHandler
 const Options = FSUtil.Options
+const ContextMenuPlugin = preload("res://addons/_lib/editor_filesystem/src/util/fs_context_menu_plugin.gd")
 
 var places:FileSystemPlaces
 
@@ -19,6 +20,9 @@ func get_right_click_options(path:String, selected_paths:Array) -> Options:
 		var places_options = places.get_add_to_places_options(path)
 		options.merge(places_options)
 	
+	var ins = FileSystemSingleton.get_instance()
+	if is_instance_valid(ins) and ins.has_method(&"get_context_menu_plugins"):
+		ContextMenuPlugin.collect_options(options.get_options(), ins.get_context_menu_plugins(), path, selected_paths)
 	
 	return options
 
