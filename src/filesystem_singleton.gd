@@ -226,7 +226,7 @@ func _singleton_scan_tree_for_paths():
 		return
 	
 	for child:TreeItem in root.get_children():
-		if child.get_text(0) == get_favorites_text():
+		if is_dock_favorites_item(child):
 			for item in child.get_children():
 				var path = item.get_metadata(0)
 				file_system_dock_favorites_dict[path] = item
@@ -261,7 +261,7 @@ func _singleton_build_fs_item_dict():
 		return
 	
 	for child:TreeItem in root.get_children():
-		if child.get_text(0) == get_favorites_text():
+		if is_dock_favorites_item(child):
 			for item in child.get_children():
 				var path = item.get_metadata(0)
 				file_system_dock_favorites_dict[path] = item
@@ -471,6 +471,19 @@ static func get_favorites_icon():
 static func get_favorites_text():
 	return "Favorites:"
 
+#^ the dock dropped the colon in 4.7 ("Favorites"); accept both
+static func is_dock_favorites_item(item:TreeItem) -> bool:
+	var text = item.get_text(0)
+	return text == get_favorites_text() or text == "Favorites"
+
+## EditorFileSystem's view: false for deleted and .gdignore'd paths, which the dock only lists in Favorites.
+static func is_path_tracked(path:String) -> bool:
+	var efs = EditorInterface.get_resource_filesystem()
+	if path.ends_with("/"):
+		return efs.get_filesystem_path(path) != null
+	var dir = efs.get_filesystem_path(path.get_base_dir())
+	return dir != null and dir.find_file_index(path.get_file()) != -1
+
 func get_icon_color(file_path:String):
 	if file_system_dock_item_dict.has(file_path):
 		var item = file_system_dock_item_dict.get(file_path)
@@ -607,19 +620,21 @@ static func activate_in_fs():
 	var fs_tree = get_filesystem_tree() as Tree
 	fs_tree.item_activated.emit()
 
-static func ensure_items_selected(path_array:Array):
+## allow_favorites: fall back to the dock's Favorites rows for untracked paths. Only for removing them;
+## any other dock action on those rows acts on the wrong item (rename committed the header text).
+static func ensure_items_selected(path_array:Array, allow_favorites:=false):
 	var instance = get_instance()
-	var selected_in_fs = instance.select_items_in_fs(path_array)
+	var selected_in_fs = instance.select_items_in_fs(path_array, false, allow_favorites)
 	if not selected_in_fs:
 		instance.rebuild_files()
-		selected_in_fs = instance.select_items_in_fs(path_array)
+		selected_in_fs = instance.select_items_in_fs(path_array, false, allow_favorites)
 		if not selected_in_fs:
 			print("Could not select the items in FileSystem")
 		return selected_in_fs
 	else:
 		return true
 
-func select_items_in_fs(selected_item_paths:Array, navigate=false) -> bool:
+func select_items_in_fs(selected_item_paths:Array, navigate=false, allow_favorites:=false) -> bool:
 	var sel_paths_reversed = selected_item_paths.duplicate()
 	var fs_tree = get_filesystem_tree()
 	sel_paths_reversed.reverse()
@@ -635,6 +650,8 @@ func select_items_in_fs(selected_item_paths:Array, navigate=false) -> bool:
 	
 	for path:String in sel_paths_reversed:
 		var fs_item = file_system_dock_item_dict.get(path)
+		if not is_instance_valid(fs_item) and allow_favorites:
+			fs_item = file_system_dock_favorites_dict.get(path) #^ untracked paths only exist under Favorites
 		if is_instance_valid(fs_item):
 			items.append(fs_item)
 			fs_item.select(0)

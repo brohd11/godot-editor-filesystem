@@ -430,10 +430,10 @@ func _set_filter_text_browse():
 	item_list.set_filtered_paths([])
 	
 	miller.set_filtered_paths([])
-	miller.clear_columns()
 	miller.set_current_dir(current_dir)
-	
+
 	if _last_browser_state != _current_browser_state:
+		miller.clear_columns() #^ only rebuilt by _set_view_data below
 		_async_search = null
 		_current_search_dir = current_dir
 		_set_view_data() #^ reset layout to current view data on switching state
@@ -870,7 +870,9 @@ func _on_double_clicked(selected_path:String):
 
 func _on_item_right_clicked(clicked_node:Node, selected_item_path:String, selected_paths:Array):
 	current_selected_paths = selected_paths
-	if FSUtil.is_path_valid_res(selected_item_path):
+	if _is_missing_favorite(selected_item_path):
+		_show_missing_favorite_menu(selected_paths)
+	elif FSUtil.is_path_valid_res(selected_item_path):
 		_send_to_preview_panel(selected_item_path) # handles tree/miller as well
 		if not _select_paths_in_fs():
 			return
@@ -878,7 +880,26 @@ func _on_item_right_clicked(clicked_node:Node, selected_item_path:String, select
 	else:
 		var options = non_res_helper.get_right_click_options(selected_item_path, selected_paths)
 		right_click_handler.display_popup(options)
-		
+
+#^ deleted or .gdignore'd favorites exist only as dock Favorites rows; every dock action but removal fails there
+func _is_missing_favorite(path:String) -> bool:
+	if not path.begins_with("res://") or not path in FileSystemSingleton.get_filesystem_favorites():
+		return false
+	return not FileSystemSingleton.is_path_tracked(path)
+
+func _show_missing_favorite_menu(selected_paths:Array):
+	var paths = selected_paths.filter(_is_missing_favorite)
+	var options = RightClickHandler.Options.new()
+	options.add_option("Remove from Favorites", _remove_missing_favorites.bind(paths), ["Remove"])
+	right_click_handler.display_popup(options)
+
+func _remove_missing_favorites(paths:Array):
+	if not FileSystemSingleton.ensure_items_selected(paths, true):
+		return
+	FileSystemSingleton.populate_filesystem_popup(self)
+	var fs_popup = FileSystemSingleton.FileSystem.get_popup() as PopupMenu
+	fs_popup.id_pressed.emit(FSUtil.PopupID.remove_from_favorites())
+	filesystem_singleton.rebuild_files()
 
 func _on_item_right_clicked_empty(clicked_node:Node, selected_item_path:String):
 	current_selected_paths = [selected_item_path]
@@ -1372,8 +1393,8 @@ func _get_hidden_element_names():
 	return elements
 
 func _check_main_split_vis():
-	tree_item_split.visible = tree.visible or places.visible
 	right_side_vbox.visible = item_list.visible or miller.visible
+	tree_item_split.visible = tree.visible or right_side_vbox.visible
 
 func _build_nodes():
 	if is_instance_valid(tree):
