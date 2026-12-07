@@ -6,8 +6,9 @@ extends RefCounted
 ## Duck-typed throughout, so any bundled copy works with whichever singleton copy is live.
 
 const _SELF = preload("res://addons/_lib/editor_filesystem/src/util/fs_context_menu_plugin.gd")
-const PathHelper = preload("uid://ba5x2r7gyvmej") #! resolve UtilR.Nodes.PopupMenus.PathHelper
+const PathHelper = UtilR.Nodes.PopupMenus.PathHelper
 const Params = PathHelper.ParamKeys
+const Options = UtilR.Nodes.PopupMenus.Options
 
 const SETTING_DIR = &"plugin/filesystem_instances/context_menu_plugin_dir"
 const DEFAULT_DIR = "res://addons/fi_context_plugins/"
