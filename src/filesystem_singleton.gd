@@ -699,6 +699,7 @@ func reload_dir_context_plugins() -> void:
 			continue
 		var script = load(dir.path_join(file))
 		if not script is Script or not script.can_instantiate():
+			printerr("Context menu plugin skipped, not instantiable (needs @tool): ", dir.path_join(file))
 			continue
 		var plugin = script.new()
 		if not is_instance_valid(plugin) or not plugin.has_method(ContextMenuPlugin.GET_OPTIONS_METHOD):

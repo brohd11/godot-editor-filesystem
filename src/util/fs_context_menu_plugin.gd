@@ -1,6 +1,7 @@
+@tool
 extends RefCounted
 ## Adds items to the right-click menu of non-res paths (user://, absolute) in FileSystem tabs.
-## Extend and override _get_options; instancing registers it once the singleton is ready.
+## Extend (with @tool) and override _get_options; instancing registers it once the singleton is ready.
 ## Held weakly by the singleton: keep a reference, drop it (or call unregister) to remove.
 ## Duck-typed throughout, so any bundled copy works with whichever singleton copy is live.
 
