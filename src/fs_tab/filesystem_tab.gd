@@ -138,6 +138,7 @@ var _current_split_mode:SplitMode = SplitMode.NONE #^ setting - dd
 var _signal_busses:Array[StringName] = [&"rt_send_asset"] # default for ray tool
 
 var _show_preview:=false
+var _preview_width:int = 0 # 0 = never saved; opens at 30% of the tab
 
 var _view_data:Dictionary = {}
 
@@ -227,6 +228,7 @@ func set_dock_data(data:Dictionary):
 	_set_signal_busses(_dock_data.get(DataKeys.SIGNAL_BUSSES, PackedStringArray()))
 	
 	_search_tree_list_dir = _dock_data.get(DataKeys.TREE_SEARCH_LIST_DIR, false)
+	_preview_width = _dock_data.get(DataKeys.PREVIEW_WIDTH, 0)
 
 
 func _set_data_on_ready():
@@ -271,6 +273,7 @@ func get_dock_data() -> Dictionary:
 	data[DataKeys.TREE_ITEM_META] = item_meta
 	data[DataKeys.TREE_PREVIEW_ICONS] = tree.show_item_preview
 	data[DataKeys.TREE_SEARCH_LIST_DIR] = _search_tree_list_dir
+	data[DataKeys.PREVIEW_WIDTH] = _get_preview_width()
 	data[DataKeys.SEARCH_VISIBLE] = search_hbox.visible
 	data[DataKeys.SEARCH_SELECT_PATH] = _search_select_path
 	data[DataKeys.SEARCH_WHOLE_FS] = _search_whole_filesystem
@@ -878,6 +881,7 @@ func _on_item_right_clicked(clicked_node:Node, selected_item_path:String, select
 			return
 		fs_popup_handler.right_clicked(clicked_node, selected_item_path, selected_paths)
 	else:
+		_send_to_preview_panel(selected_item_path)
 		var options = non_res_helper.get_right_click_options(selected_item_path, selected_paths)
 		right_click_handler.display_popup(options)
 
@@ -1045,6 +1049,37 @@ func _toggle_preview_panel():
 	else:
 		preview_panel.hide()
 		preview_panel.clear()
+
+func _get_preview_width() -> int:
+	if preview_panel.visible:
+		return int(preview_panel.size.x)
+	return _preview_width
+
+func _on_preview_visibility_changed():
+	if preview_panel.visible:
+		_apply_preview_width()
+	elif preview_panel.size.x > 0:
+		_preview_width = int(preview_panel.size.x)
+
+# The preview (non-expanding, after the only expander) has its dragger's default at the far edge,
+# so its width is just -offset. Offsets index draggers between visible children only.
+func _apply_preview_width():
+	var available = int(main_split_container.size.x)
+	if available <= 0:
+		return
+	var target = _preview_width if _preview_width > 0 else int(available * 0.3)
+	var visible_count = 0
+	for c in main_split_container.get_children():
+		if c is Control and c.visible and not c.top_level:
+			visible_count += 1
+	if visible_count < 2:
+		return
+	var offsets = main_split_container.get_split_offsets()
+	while offsets.size() < visible_count - 1: # layout zero-pads lazily; the slot may not exist yet
+		offsets.append(0)
+	offsets[visible_count - 2] = -mini(target, available)
+	main_split_container.set_split_offsets(offsets)
+
 
 func _change_split_mode():
 	_current_split_mode += 1
@@ -1564,6 +1599,7 @@ func _build_nodes():
 	main_split_container.add_child(preview_panel)
 	preview_panel.hide()
 	preview_panel.custom_minimum_size = Vector2(64 * EditorInterface.get_editor_scale(), 0)
+	preview_panel.visibility_changed.connect(_on_preview_visibility_changed)
 	
 	non_res_helper = NonResHelper.new()
 	non_res_helper.places = places
@@ -1696,6 +1732,7 @@ class DataKeys:
 	const TREE_ITEM_META = &"TREE_ITEM_META"
 	const TREE_PREVIEW_ICONS = &"TREE_PREVIEW_ICONS"
 	const TREE_SEARCH_LIST_DIR = &"TREE_SEARCH_LIST_DIR"
+	const PREVIEW_WIDTH = &"PREVIEW_WIDTH"
 	
 	const ITEM_DISPLAY_LIST = &"ITEM_DISPLAY_LIST"
 	
