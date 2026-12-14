@@ -403,10 +403,10 @@ func _get_preview(path:String):
 		var _hash = _scene_preview.hash_cache[path]
 		var preview_data = _scene_preview.cache.get(_hash)
 		if preview_data != null:
-			var preview = preview_data.get(SceneThumbnail.PREVIEW)
 			var preview_path = preview_data.get(SceneThumbnail.PREVIEW_PATH)
-			CacheHelper.store_data(path, preview_data, cache.resource_previews, [preview_path])
-			return preview
+			var tracked = [preview_path] if preview_path is String else []
+			CacheHelper.store_data(path, preview_data, cache.resource_previews, tracked)
+			return preview_data # dict, same as the cached return above
 		return
 	queue_preview(path)
 
