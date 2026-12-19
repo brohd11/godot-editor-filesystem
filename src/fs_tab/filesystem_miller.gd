@@ -169,10 +169,12 @@ func _build_normal_columns():
 	else: #^ sets either file's dir or selected dir's contents to current
 		if is_instance_valid(current_col):
 			_set_current_column(current_col)
-	
+
+	if not is_inside_tree(): #^ dock can be removed from the tree before it is freed
+		return
 	await get_tree().process_frame
-	
-	if is_instance_valid(current_col):
+
+	if is_inside_tree() and is_instance_valid(current_col):
 		if not use_history_path:
 			scroll_container.ensure_control_visible(current_col.item_list)
 
@@ -254,9 +256,13 @@ func _build_columns_search(search_path:String):
 	_set_current_column(current_col)
 	
 	#select_path_items(search_path)
-	
+
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
-	
+
+	if not is_inside_tree() or not is_instance_valid(current_col):
+		return
 	if not use_history_path:
 		scroll_container.ensure_control_visible(current_col.item_list)
 	
@@ -523,7 +529,11 @@ class FileColumn extends HBoxContainer:
 		_check_mouse_filter()
 	
 	func _check_mouse_filter():
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
+		if not is_instance_valid(item_list) or not item_list.is_inside_tree():
+			return
 		has_vertical_scroll = item_list.get_v_scroll_bar().visible
 		has_horizontal_scroll = item_list.get_h_scroll_bar().visible
 	
